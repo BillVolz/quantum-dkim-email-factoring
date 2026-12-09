@@ -77,8 +77,8 @@ namespace QuantumEmail.Host
                     workspaceName: workspaceName,
                     location: Environment.GetEnvironmentVariable("AZURE_LOCATION") ?? "eastus"
                 );
-                qmachine = (IOperationFactory)new Microsoft.Quantum.Providers.Quantinuum.Targets.QuantinuumQuantumMachine("quantinuum.qpu.h1-1", workspace);
-                Console.WriteLine("Submitting to Quantinuum H1-1 via Azure Quantum.");
+                qmachine = (IOperationFactory)new Microsoft.Quantum.Providers.Quantinuum.Targets.QuantinuumQuantumMachine("quantinuum.qpu.h2-1", workspace);
+                Console.WriteLine("Submitting to Quantinuum H2-1 via Azure Quantum (Classic QDK path, untested since H1-1 retired).");
                 // For hardware, use the real RSA modulus and a random a coprime to n:
                 // qnum = n;
                 // qa = PickCoprime(n);

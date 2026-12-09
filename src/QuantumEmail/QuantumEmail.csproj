@@ -2,9 +2,20 @@
 
   <PropertyGroup>
     <OutputType>Library</OutputType>
-    <TargetFramework>net9.0</TargetFramework>
-    <ExecutionTarget>quantinuum.qpu.h1-1</ExecutionTarget>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- Quantinuum retired H1-1 on 2025-10-15; H2-1 is the current Azure Quantum target. -->
+    <ExecutionTarget>quantinuum.qpu.h2-1</ExecutionTarget>
     <PlatformTarget>AnyCPU</PlatformTarget>
   </PropertyGroup>
+
+  <!-- The Classic QDK 0.28 compiler tools are built for .NET 6, which is out of support.
+       Let them run on the newest installed runtime (.NET 10) instead. -->
+  <PropertyGroup>
+    <QscBuildConfigExe>$(DefaultQscBuildConfigExe.Replace('dotnet "', 'dotnet --roll-forward Major "'))</QscBuildConfigExe>
+    <QscExe>$(DefaultQscExe.Replace('dotnet "', 'dotnet --roll-forward Major "'))</QscExe>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Azure.Identity" Version="1.21.0" />
+  </ItemGroup>
 
 </Project>
