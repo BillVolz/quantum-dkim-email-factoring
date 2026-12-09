@@ -10,7 +10,7 @@
 
 This repository demonstrates DomainKeys Identified Mail (DKIM) RSA factorization using Shor's quantum algorithm, implemented in Q# and C#. It exists for **educational and research purposes only** — specifically to illustrate how quantum computing *would* threaten RSA-based cryptography if sufficiently large fault-tolerant quantum hardware existed.
 
-**It does not work against real RSA keys today, and will not for the foreseeable future.** Breaking RSA-1024 requires approximately 30 million physical qubits with error correction. The largest quantum computers available as of 2025 have ~1,000 physical qubits. The gap is not incremental — it represents decades of engineering progress that has not yet occurred.
+**It does not work against real RSA keys today.** No quantum computer has factored a real RSA key. The gap is closing faster than once expected, though: the estimated cost of breaking RSA-2048 fell from about 20 million physical qubits (2019) to under 1 million (2025), and 2026 preprints claim far less. Today's machines run at most a few dozen error-corrected logical qubits in short demonstrations, against roughly 1,400 needed for days on end. See [Hardware gap](#hardware-gap) for the numbers and sources.
 
 By using, modifying, or distributing this software, you agree that:
 
@@ -39,7 +39,8 @@ This tool performs the following steps:
 
 - **C#** – Core application logic and classical post-processing
 - **Q#** – Shor's algorithm circuit (BigInt arithmetic throughout)
-- **.NET 9 SDK**
+- **.NET 10 SDK** (LTS, supported to November 2028)
+- **Classic QDK 0.28** (`Microsoft.Quantum.Sdk`) – Q# compiler and simulators for .NET
 - **DnsClient.NET** – DNS lookups
 - **Microsoft.Azure.Quantum.Client** – Azure Quantum workspace integration
 
@@ -53,7 +54,7 @@ This tool performs the following steps:
 - Classical fallback factorization using Pollard's rho (O(n^1/4))
 - Private key reconstruction and encrypt/decrypt demonstration
 - Email signing and sending with forged DKIM headers
-- Azure Quantum integration — targets Quantinuum H1-1 when credentials are present, local simulator otherwise
+- Azure Quantum integration — targets Quantinuum H2-1 when credentials are present, local simulator otherwise (see [Toolchain status](#toolchain-status))
 
 ---
 
@@ -83,33 +84,50 @@ The C# host applies continued-fraction expansion to the QFT measurement output t
 
 `QuantumSimulator` supports approximately 30 qubits. The period-finding circuit for an n-bit modulus requires `3n` qubits, so the simulator can only demonstrate the algorithm on small inputs. The project runs `N=15, a=2` by default.
 
+The Classic QDK's full-state `QuantumSimulator` needs a CPU with AVX. On older CPUs it fails with `DllNotFoundException ... Microsoft.Quantum.Simulator.Runtime ... (0x8007045A)`; `SparseSimulator` works there instead.
+
+### Known issue: noisy period-finding results
+
+On `N=15, a=2` (period 4, 8-bit x-register) a correct circuit only ever measures 0, 64, 128 or 192. In testing on `SparseSimulator`, about two thirds of runs gave one of those values and the rest were noise, and the simulator reports that released qubits were not left in the zero state. That points to an ancilla that is not fully uncomputed somewhere in the modular arithmetic. The C# host verifies every candidate period and retries, so it still finds the period, but the circuit is not exact yet.
+
 ### Classical fallback is also infeasible for real keys
 
 Pollard's rho requires O(n^1/4) operations. For RSA-1024 that is approximately 2^256 operations — computationally infeasible on any classical hardware.
 
 ### Hardware gap
 
-Factoring cryptographically relevant RSA keys requires fault-tolerant quantum hardware that does not yet exist:
+Factoring cryptographically relevant RSA keys requires fault-tolerant quantum hardware that does not yet exist. What has changed is how much hardware the estimates say is needed. Estimates for RSA-2048 (as of December 2026):
 
-| RSA key size | Logical qubits needed | Physical qubits (estimated) |
-|---|---|---|
-| RSA-512 | ~1,500 | ~15 million |
-| RSA-1024 | ~3,000 | ~30 million |
-| RSA-2048 | ~6,000 | ~60 million |
+| Year | Source | Physical qubits | Run time | Status |
+|---|---|---|---|---|
+| 2019 | Gidney & Ekerå | ~20 million | ~8 hours | Peer reviewed |
+| 2025 | Gidney (~1,400 logical qubits) | < 1 million | < 1 week | Widely cited baseline |
+| 2026 | Neutral-atom designs (arXiv 2603.28627) | ~10,000 – ~100,000 atoms | weeks to months | Preprint |
+| 2026 | Iceberg Quantum "Pinnacle" (qLDPC codes) | < 100,000 | ~1 month | Company claim |
+| 2026 | Alice & Bob (cat qubits) | ~23,000 | ~3 days | Preprint, assumes very rare bit-flip errors |
 
-Current state of the art (2025):
+The newest figures are not yet peer reviewed and rely on hardware assumptions no one has demonstrated at scale. The trend matters more than any single number: each new design has cut the requirement substantially.
 
-| System | Physical qubits | Notes |
-|---|---|---|
-| IBM Heron | ~1,000 | Best superconducting qubit count |
-| Google Willow | 105 | High-fidelity demonstration chip |
-| Quantinuum H1-1 | 20 | Best gate fidelity; this project's hardware target |
-
-Bridging this gap requires approximately 1,000 physical qubits per logical qubit with sustained error correction across millions of gate operations. Most credible estimates place cryptographically relevant quantum computers in the **2030–2040 range at the earliest**.
+Hardware for comparison: the largest machines have hundreds to a few thousand physical qubits (for example Google Willow, 105 superconducting qubits; Quantinuum Helios, 98 trapped-ion qubits, the successor to this project's original H1-1 target). Error-corrected logical qubits have been shown at most a few dozen at a time, in short demonstrations, against the ~1,400 that RSA-2048 needs for days of continuous operation.
 
 The classical record is RSA-250 (829 bits), factored in 2020 using the General Number Field Sieve on classical supercomputers.
 
-RSA-based DKIM keys are **not at immediate quantum risk**. Organizations planning for post-quantum cryptography should follow NIST's standardized algorithms (FIPS 203/204/205).
+RSA-based DKIM keys are **not at immediate quantum risk**, but the planning horizon is shorter than it looked in 2025. NIST has standardized ML-KEM, ML-DSA and SLH-DSA (FIPS 203/204/205), and its transition guidance (NIST IR 8547) proposes deprecating RSA and elliptic-curve signatures after 2030 and disallowing them after 2035.
+
+### What replaces RSA in DKIM?
+
+There is no standard post-quantum DKIM yet. Two IETF efforts are in progress (December 2026, neither final):
+
+- **DKIM2** ([draft-ietf-dkim-dkim2-spec](https://datatracker.ietf.org/doc/draft-ietf-dkim-dkim2-spec/)), the DKIM working group's successor protocol, specifies ML-DSA-44 signatures.
+- **PQ for DKIM1** ([draft-buck-dkim-pq-dkim1](https://datatracker.ietf.org/doc/draft-buck-dkim-pq-dkim1/)), an individual draft, proposes adding a post-quantum signature next to the existing RSA one, as a second `DKIM-Signature` header, so old verifiers keep working.
+
+Ed25519 DKIM (RFC 8463) is smaller and faster than RSA but is **not** quantum safe: Shor's algorithm breaks elliptic curves too, with fewer qubits than RSA.
+
+### 2026: AI-assisted cryptanalysis
+
+In November 2026 Anthropic reported that its models found a faster attack on the lattice problems behind ML-KEM and ML-DSA. The attack applies only to very large parameter sizes, still needs a large quantum computer, and Anthropic and outside reviewers say it has no practical effect on today's systems. It does not help factor RSA. Their advice is to keep migrating to post-quantum algorithms, and to build for crypto agility so an algorithm can be swapped if a weakness is found. That is the same lesson this project makes for DKIM: the RSA signature is the part that quantum computers threaten, and its replacement is still being studied.
+
+Sources: [qubit estimates over time](https://cipherstance.com/knowledge/quantum-threat/how-many-qubits-to-break-rsa/), [neutral-atom estimate](https://arxiv.org/abs/2603.28627), [Alice & Bob and Iceberg estimates](https://postquantum.com/security-pqc/alice-bob-rsa-2048-cat-qubits/), [Quantinuum H1 retirement](https://docs.quantinuum.com/systems/support/product_change_notifications.html), [MIT Technology Review on the Anthropic result](https://www.technologyreview.com/2026/12/01/1150237/anthropics-bombshell-cryptography-breakthrough-is-kind-of-fine-actually/), [Schneier on AI and cryptography](https://www.schneier.com/blog/archives/2026/11/will-ai-break-cryptography-this-week.html).
 
 ---
 
@@ -125,7 +143,7 @@ Two lines in `Program.cs` switch the quantum path from the demo values to a real
 
 `PickCoprime` is already implemented — it picks a random `a` with `gcd(a, n) == 1`, with an early-exit check in case the chosen `a` already reveals a factor directly.
 
-### Targeting Azure Quantum (Quantinuum H1-1)
+### Targeting Azure Quantum (Quantinuum H2-1)
 
 Set four environment variables before running and authenticate with `az login`:
 
@@ -136,7 +154,14 @@ AZURE_WORKSPACE_NAME=<your-workspace-name>
 AZURE_LOCATION=eastus
 ```
 
-When `AZURE_WORKSPACE_NAME` is set, the program submits to Quantinuum H1-1 via Azure Quantum. Otherwise it runs on the local simulator.
+When `AZURE_WORKSPACE_NAME` is set, the program submits to Quantinuum H2-1 via Azure Quantum. Otherwise it runs on the local simulator.
+
+### Toolchain status
+
+- **Quantinuum H1-1 was retired on 15 October 2025.** Azure Quantum now offers the H2 machines, so the target is `quantinuum.qpu.h2-1`.
+- **The Azure submission path is untested since that change.** It uses the Classic QDK (0.28). Microsoft has replaced it with the Modern QDK, which supports Python and VS Code but not .NET hosts like this one. Moving the circuit to the Modern QDK would mean rewriting the C# host in Python.
+- **The Classic QDK compiler tools target .NET 6, which is out of support.** `QuantumEmail.csproj` tells them to run on the newest installed runtime (`--roll-forward Major`), so only the .NET 10 SDK is needed.
+- **`Azure.Identity` is pinned to a patched version.** The Classic Azure Quantum client otherwise pulls in 1.5.0, which has known vulnerabilities.
 
 ---
 
@@ -144,15 +169,15 @@ When `AZURE_WORKSPACE_NAME` is set, the program submits to Quantinuum H1-1 via A
 
 ### Prerequisites
 
-- [.NET 9+ SDK](https://dotnet.microsoft.com/en-us/download)
-- [QDK (Quantum Development Kit) 0.28+](https://learn.microsoft.com/en-us/azure/quantum/install-overview-qdk)
+- [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download)
+- The Classic QDK packages restore from NuGet automatically; no separate install is needed
 - A DKIM-enabled domain and selector for testing
 
 ### Clone
 
 ```bash
-git clone https://github.com/billvolz/quantum-email.git
-cd quantum-email
+git clone https://github.com/BillVolz/quantum-dkim-email-factoring.git
+cd quantum-dkim-email-factoring
 ```
 
 ### Build
